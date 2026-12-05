@@ -23,38 +23,12 @@ The panels are the original exports from the Waymo validation run `full_data_epo
 | 10–12 | How closely each response points in the same direction as the sum of responses of that type for the same Gaussian. This sum includes the current observation. |
 | 13–15 | Whether this is the Gaussian's original source, the time difference from that source divided by the source sequence's time span, and whether the Gaussian is static or dynamic. |
 
-### Graph-conditioned evidence routing
+### How the evidence graph guides the correction
 
-The graph preserves which observation produced each response and which Gaussian receives it. It also compares each edge response with evidence from the same Gaussian's other observations. This cross-observation agreement becomes part of the edge descriptor, so the router learns a separate, context-dependent weight for every observation–Gaussian edge and response type.
+Each edge links one source observation to a Gaussian and carries that observation's three rendering responses. For each response type, TRACE compares the edge response with the responses from the same Gaussian's other observations. It records this directional agreement as $c_{isk}=\operatorname{cos}(\tilde{\mathbf r}_{isk},\sum_{s'\in\mathcal N(i)}\tilde{\mathbf r}_{is'k})$.
 
-$$
-c_{isk}
-=
-\frac{\tilde{\mathbf r}_{isk}^{\top}
-\displaystyle\sum_{s'\in\mathcal N(i)}\tilde{\mathbf r}_{is'k}}
-{\|\tilde{\mathbf r}_{isk}\|_2
-\left\|\displaystyle\sum_{s'\in\mathcal N(i)}\tilde{\mathbf r}_{is'k}\right\|_2+10^{-8}},
-\qquad
-a_{isk}
-=
-2\,\mathrm{sigmoid}\!\left(\phi_k(\mathbf x_{is})\right).
-$$
+The router reads this agreement along with the edge's response, source identity, time offset, and motion state. It then predicts a separate weight for each response type on that edge: $a_{isk}=2\,\operatorname{sigmoid}(\phi_k(\mathbf x_{is}))$. This lets each observation–Gaussian edge be weighted in the context of the other evidence for that Gaussian.
 
-Here $c_{isk}$ measures whether observation $s$ supports the same local correction as the other observations of Gaussian $i$. The router uses this agreement together with the response direction, strength, source identity, time offset, and motion state in the 15-dimensional descriptor $\mathbf x_{is}$. It therefore learns which source evidence to trust for each Gaussian, rather than applying one shared weight to all observations.
+For the center update, TRACE combines these weighted responses across the Gaussian's source observations, applies the learned step for each response type, and limits the local correction with tanh. The local basis maps the resulting two-dimensional correction to a three-dimensional displacement of the Gaussian center.
 
-The learned edge weights guide a single bounded update of the Gaussian center:
-
-$$
-\boldsymbol\mu_i^{\mathrm{new}}
-=
-\boldsymbol\mu_i
--
-B_i\,\tanh\!\left[
-\frac{1}{V}
-\sum_{s\in\mathcal N(i)}
-\sum_{k\in\{\mathrm{RGB},\,\mathrm{Grad\!\!-x},\,\mathrm{Grad\!\!-y}\}}
-\lambda_k\,a_{isk}\,\tilde{\mathbf r}_{isk}
-\right].
-$$
-
-Each edge weight scales the two signed components of its response. The graph organizes the evidence by its source and receiving Gaussian, while cross-observation agreement informs the learned routing. The type step $\lambda_k$ balances the three response types, $\tanh$ bounds the local correction, and the local basis $B_i$ maps it to a three-dimensional center displacement.
+In short, the graph preserves which observation supplied each piece of evidence and lets the router assess that evidence against its neighborhood before updating the Gaussian.
