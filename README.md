@@ -25,10 +25,10 @@ The panels are the original exports from the Waymo validation run `full_data_epo
 
 ### How the evidence graph guides the correction
 
-Each edge links one source observation to a Gaussian and carries that observation's three rendering responses. For each response type, TRACE compares the edge response with the responses from the same Gaussian's other observations. It records this directional agreement as $c_{isk}=\operatorname{cos}(\tilde{\mathbf r}_{isk},\sum_{s'\in\mathcal N(i)}\tilde{\mathbf r}_{is'k})$.
+Each edge links one source observation to a Gaussian and carries three rendering responses: color, horizontal image differences, and vertical image differences. For each response type, TRACE compares the current observation's response with the responses from the other observations connected to the same Gaussian.
 
-The router reads this agreement along with the edge's response, source identity, time offset, and motion state. It then predicts a separate weight for each response type on that edge: $a_{isk}=2\,\operatorname{sigmoid}(\phi_k(\mathbf x_{is}))$. This lets each observation–Gaussian edge be weighted in the context of the other evidence for that Gaussian.
+The shared router uses this directional agreement together with the response itself, source identity, time offset, and motion state. It predicts one weight for each response type on each observation-to-Gaussian edge. This allows the router to judge each observation in the context of the other evidence available for that Gaussian.
 
-For the center update, TRACE combines these weighted responses across the Gaussian's source observations, applies the learned step for each response type, and limits the local correction with tanh. The local basis maps the resulting two-dimensional correction to a three-dimensional displacement of the Gaussian center.
+TRACE then combines the weighted responses from the source observations, balances the three response types, and limits the size of the local correction. A local coordinate basis maps this two-dimensional correction to a three-dimensional displacement of the Gaussian center.
 
-In short, the graph preserves which observation supplied each piece of evidence and lets the router assess that evidence against its neighborhood before updating the Gaussian.
+The graph preserves which observation supplied each piece of evidence and lets the router assess that evidence against its neighborhood before updating the Gaussian.
