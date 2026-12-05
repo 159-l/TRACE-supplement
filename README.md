@@ -2,11 +2,13 @@
 
 ## Visual comparison
 
-![Reference, StreetForward and TRACE on a held-out frame showing palm trunks against the sky](edge-detail-comparison.png)
+### Road-surface artifacts on Waymo val_0090, query 10
 
-Look at the tall palm trunks on the left. StreetForward produces diffuse bands around these narrow structures. TRACE reduces the spread and brings the contours closer to the photograph. On this selected crop from Waymo scene 100, query frame 9, RGB PSNR rises from **26.52 to 30.34 dB**.
+![Three aligned renders showing road-surface artifacts in StreetForward and their suppression by the static-opacity graph variant](road-val0090-q10.png)
 
-Each panel shows the same 64 × 48 pixels, starting at (200, 120) in the 504 × 336 frame, with identical nearest-neighbor enlargement. PSNR is measured on the original floating-point crops. We selected this example after inspecting eight held-out query renders from the response-graph evaluation.
+From left to right, the archived panels show the reference photograph (GT), frozen StreetForward (Native), and our static-opacity observation-response graph variant (Ours). Look at the center of the road. StreetForward renders dark bands and blotches across the asphalt. The graph variant suppresses these artifacts, making the thin cracks visible in the photograph easier to distinguish. Full-frame PSNR for this query increases from **25.54 to 27.68 dB**.
+
+The panels are the original exports from the Waymo validation run `full_data_epoch1_01 / step_1596`. This experimental variant updates static Gaussian opacity. The next section describes the paper's center-displacement model.
 
 ## The 15-dimensional observation–Gaussian edge descriptor
 
