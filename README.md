@@ -31,4 +31,6 @@ The shared router uses this directional agreement together with the response its
 
 TRACE then combines the weighted responses from the source observations, balances the three response types, and limits the size of the local correction. A local coordinate basis maps this two-dimensional correction to a three-dimensional displacement of the Gaussian center.
 
-The graph preserves which observation supplied each piece of evidence and lets the router assess that evidence against its neighborhood before updating the Gaussian.
+![Graph-routed Gaussian update equation](evidence-graph-update.svg)
+
+The formula shows the graph-specific operation. Each source edge receives a learned weight based on its own evidence and its agreement with other observations connected to the same Gaussian. These routed responses then produce one bounded 3D center correction.

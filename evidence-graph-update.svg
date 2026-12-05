@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="230" viewBox="0 0 1320 230">
+<rect width="1320" height="230" rx="18" fill="#f7f9fc"/>
+<text x="48" y="55" fill="#26364a" font-family="Georgia,serif" font-size="22" font-weight="bold">GRAPH-ROUTED GAUSSIAN UPDATE</text>
+<text x="48" y="123" fill="#14263d" font-family="Georgia,serif" font-size="34">μᵢ′ = μᵢ − Bᵢ tanh [ (1 / V)  Σₛ∈N(i)  Σₖ λₖ aᵢₛₖ r̃ᵢₛₖ ]</text>
+<line x1="48" y1="151" x2="1272" y2="151" stroke="#d4deea" stroke-width="2"/>
+<text x="48" y="191" fill="#355879" font-family="Arial,sans-serif" font-size="20">aᵢₛₖ: learned edge weight from the 15-D descriptor, including agreement with other observations of Gaussian i</text>
+</svg>
