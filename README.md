@@ -27,8 +27,11 @@ The panels are the original exports from the Waymo validation run `full_data_epo
 
 Each edge links a source observation to a Gaussian and carries three rendering responses: color, horizontal image differences, and vertical image differences. The graph also identifies the other observations connected to that same Gaussian, providing context for judging each response.
 
-In the formula, the first line measures whether an edge response agrees in direction with the other observations of the same Gaussian. The second line shows how the shared router uses that agreement, together with the other edge features, to assign a separate weight to each response type on each edge. This is the graph's role in TRACE: preserving source-to-Gaussian evidence links and making edge weighting depend on the receiving Gaussian's neighborhood.
+The graph's neighborhood signal is written as plain-text formulae:
 
-![Graph-routed Gaussian update equation](evidence-graph-update.svg)
+- **Cross-observation agreement:** \`cᵢₛₖ = cos(r̃ᵢₛₖ, Σₛ′∈N(i) r̃ᵢₛ′ₖ)\`. This measures whether observation *s* supports the same response direction as the other observations connected to Gaussian *i*.
+- **Edge-specific routing weight:** \`aᵢₛₖ = 2 sigmoid(MLPₖ(xᵢₛ))\`. The 15-dimensional descriptor *xᵢₛ* includes this agreement, the response itself, and source and motion attributes. The router therefore assigns weights using each edge's evidence in its Gaussian's observation neighborhood.
+
+These relations express the graph's contribution: preserving each source-to-Gaussian link and using neighborhood agreement to guide response routing.
 
 After routing, TRACE combines the weighted responses, limits the local correction, and maps it through the local basis to a three-dimensional Gaussian center displacement.
