@@ -2,21 +2,15 @@
 
 ## Visual comparisons
 
-Each row of three panels shows the same held-out frame: reference photograph, frozen baseline, and TRACE. The top row gives the full view; the bottom row enlarges the outlined region equally for all three images.
+### Vehicle contour alignment on a held-out frame
 
-### Scene 100, query frame 1: vehicle detail
+![Reference, StreetForward and TRACE vehicle crops with matched error maps](vehicle-error.png)
 
-![Reference, baseline and TRACE with an enlarged vehicle crop](scene100-q1-zoom.png)
+Compare the light-colored car at the center of the crop. Both reconstructions leave the windshield and the vehicle behind it visibly blurred. The error maps show where TRACE brings pixel values closer to the reference, particularly around the roof and windshield outline. This example supports a local reduction in reconstruction error. It does not establish a visible gain in sharpness.
 
-Compare the front of the light-colored vehicle against the reference. Crop PSNR increases from **24.95 to 27.75 dB**. The full-frame evaluation gives **28.19 to 29.09 dB**. [Original six-panel comparison](figures/scene100-q1.png)
+The top row shows the same 80 × 64 pixels from scene 100, query frame 1, enlarged threefold using nearest-neighbor interpolation. Each lower panel gives the mean absolute RGB difference from the reference at each pixel, using the same grayscale range (0 to 0.15 for RGB values in [0, 1]). Brighter pixels indicate larger errors. The means below the maps are calculated before display clipping.
 
-### Scene 101, query frame 9: vegetation against the sky
-
-![Reference, baseline and TRACE with an enlarged tree crop](scene101-q9-zoom.png)
-
-This crop illustrates a smaller improvement at a background boundary: **21.82 to 22.40 dB**. [Original six-panel comparison](figures/scene101-q9.png)
-
-**Crop selection.** For each of the two original frames, we searched 80 × 64 pixel windows on an eight-pixel grid and chose the largest absolute decrease in mean RGB squared error relative to the reference. Top-left coordinates are (272, 160) and (424, 8), respectively, in the 504 × 336 images. Crop PSNR is computed from the exported 8-bit PNGs before enlargement. These selected figures illustrate local improvements; the paper reports aggregate performance. Original panel labels are gt (reference), baseline (frozen scene), real (correctly paired TRACE), global (global type steps), pooled (pooled edges), and shuffled (shuffled pairing).
+**Selection and context.** The crop starts at (272, 160) in a 504 × 336 frame. It was selected on an eight-pixel grid for the largest local reduction in RGB mean squared error in the exported comparison. Crop PSNR on the 8-bit exports rises from 24.95 to 27.75 dB, and full-frame PSNR rises from 28.19 to 29.09 dB. The error maps use the original floating-point predictions. [Full frame and ablation panels](figures/scene100-q1.png). [Second full-frame example](figures/scene101-q9.png).
 
 ## From source residuals to center corrections
 
