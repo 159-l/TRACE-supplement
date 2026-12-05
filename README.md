@@ -1,38 +1,66 @@
-# TRACE: Observation Evidence Graphs for Feedforward 4D Gaussian Reconstruction
+# TRACE Supplement
 
-## Visual comparisons
+## Visual comparison
 
-### Vehicle contour alignment on a held-out frame
+![Reference, StreetForward and TRACE on a held-out frame showing palm trunks against the sky](edge-detail-comparison.png)
 
-![Reference, StreetForward and TRACE vehicle crops with matched error maps](vehicle-error.png)
+Look at the tall palm trunks on the left. StreetForward produces diffuse bands around these narrow structures. TRACE reduces the spread and brings the contours closer to the photograph. On this selected crop from Waymo scene 100, query frame 9, RGB PSNR rises from **26.52 to 30.34 dB**.
 
-Compare the light-colored car at the center of the crop. Both reconstructions leave the windshield and the vehicle behind it visibly blurred. The error maps show where TRACE brings pixel values closer to the reference, particularly around the roof and windshield outline. This example supports a local reduction in reconstruction error. It does not establish a visible gain in sharpness.
+Each panel shows the same 64 × 48 pixels, starting at (200, 120) in the 504 × 336 frame, with identical nearest-neighbor enlargement. PSNR is measured on the original floating-point crops. We selected this example after inspecting eight held-out query renders from the response-graph evaluation.
 
-The top row shows the same 80 × 64 pixels from scene 100, query frame 1, enlarged threefold using nearest-neighbor interpolation. Each lower panel gives the mean absolute RGB difference from the reference at each pixel, using the same grayscale range (0 to 0.15 for RGB values in [0, 1]). Brighter pixels indicate larger errors. The means below the maps are calculated before display clipping.
+## The 15-dimensional observation–Gaussian edge descriptor
 
-**Selection and context.** The crop starts at (272, 160) in a 504 × 336 frame. It was selected on an eight-pixel grid for the largest local reduction in RGB mean squared error in the exported comparison. Crop PSNR on the 8-bit exports rises from 24.95 to 27.75 dB, and full-frame PSNR rises from 28.19 to 29.09 dB. The error maps use the original floating-point predictions. [Full frame and ablation panels](figures/scene100-q1.png). [Second full-frame example](figures/scene101-q9.png).
+### 1. Build edges from rendering responses
 
-## From source residuals to center corrections
+For source observation $s$ and Gaussian $i$, differentiate each typed source-view rendering loss with respect to the Gaussian's two local displacement coordinates. The types $k$ follow the order RGB, horizontal finite difference, vertical finite difference.
 
-A frozen StreetForward backbone predicts the initial Gaussians, cameras, and motion. TRACE renders each source frame from its own camera and compares the rendering with the observed image. It computes a squared RGB residual and horizontal and vertical finite-difference errors, each directional term weighted by 0.05. Differentiating these three losses with respect to a Gaussian's two local displacement coordinates gives three signed 2D responses per observation.
+```math
+\mathbf r_{isk}=\left.\nabla_{\boldsymbol\delta_i}\mathcal L_{sk}\right|_{\boldsymbol\delta_i=\mathbf 0}\in\mathbb R^2,\qquad
+\rho_i=\sqrt{\frac{1}{3V}\sum_{s,k}\|\mathbf r_{isk}\|_2^2}.
+```
 
-[G3R](https://arxiv.org/abs/2409.19405) uses rendering gradients to iteratively update a scene representation. [QuickSplat](https://openaccess.thecvf.com/content/ICCV2025/papers/Liu_QuickSplat_Fast_3D_Surface_Reconstruction_via_Learned_Gaussian_Initialization_ICCV_2025_paper.pdf) accumulates multi-view gradients and learns updates to voxel features. TRACE retains observation identity and response type before aggregation and applies one center correction to the decoded scene.
+```math
+\tilde{\mathbf r}_{isk}=\mathrm{clip}\!\left(\frac{\mathbf r_{isk}}{\rho_i+\epsilon},-8,8\right).
+```
 
-## The 15-dimensional edge descriptor
+Here $V$ is the total source count. The stabilizer $\epsilon$ is 1% of the median positive RMS within the scene's static or dynamic group, with numerical safeguards. A source–Gaussian pair contributes an edge when at least one response is nonzero.
 
-For each Gaussian, responses are divided by their joint RMS across source observations and response types, with a stabilizer added to the denominator. The experiment uses 1% of the median positive RMS in each scene and static/dynamic group, with numerical safeguards. Components are clipped to [-8, 8].
+### 2. Encode each edge with its neighborhood context
 
-| Dimensions | Encoding | Information supplied to the router |
-|---|---|---|
-| 1–6 | Two normalized components each for RGB, horizontal, and vertical responses | Signed local direction |
-| 7–9 | log(1 + Euclidean norm) for each response | Response strength |
-| 10–12 | Cosine similarity to the sum of same-type responses across observations, including the current one; denominator offset 1e-8 | Cross-source agreement |
-| 13 | 1 if the observation is the Gaussian's source of origin, otherwise 0 | Source identity relative to the Gaussian |
-| 14 | Time offset from the source of origin divided by the first-to-last source time span, floored at 1e-6 | Relative timing |
-| 15 | 0 for the static group, 1 for the dynamic group | Motion state |
+Let $\mathbf u_{ik}=\sum_{s=1}^{V}\tilde{\mathbf r}_{isk}$ be the sum of same-type responses at Gaussian $i$. Define $m_{isk}=\|\tilde{\mathbf r}_{isk}\|_2$ and let $o_i$ denote the Gaussian's source of origin. The 15-dimensional input is the concatenation of four feature blocks.
 
-## Routing and backbone requirements
+```math
+\begin{aligned}
+\mathbf x_{is}&=\operatorname{concat}(\mathbf d_{is},\mathbf m_{is},\mathbf c_{is},\mathbf p_{is}),\\
+\mathbf d_{is}&=\operatorname{concat}_{k=0}^{2}(\tilde{\mathbf r}_{isk}),\\
+\mathbf m_{is}&=\bigl(\log(1+m_{isk})\bigr)_{k=0}^{2},\\
+\mathbf c_{is}&=\left(\frac{\tilde{\mathbf r}_{isk}^{\top}\mathbf u_{ik}}{m_{isk}\|\mathbf u_{ik}\|_2+10^{-8}}\right)_{k=0}^{2},\\
+\mathbf p_{is}&=\left(\mathbf 1_{s=o_i},\,\frac{t_s-t_{o_i}}{\max(t_{V-1}-t_0,10^{-6})},\,b_i\right).
+\end{aligned}
+```
 
-A shared two-layer MLP maps the descriptor to three weights through twice the sigmoid function. For each type, TRACE weights the signed responses and sums them across observations, dividing by the total source count. It combines the three vectors using learned type steps and applies negative componentwise tanh to obtain a bounded local correction. A fixed 3 × 2 basis maps that correction to a 3D center displacement. The backbone supplies motion over time. Adapting TRACE requires differentiable rendering with respect to local center displacement, a compatible local basis, and source and state attributes. The reported study evaluates StreetForward on Waymo.
+| Positions | Meaning |
+| --- | --- |
+| 1–6 | Two signed displacement-response components per type, in RGB, Grad-x, Grad-y order |
+| 7–9 | Log-compressed response magnitudes in the same order |
+| 10–12 | Cosine agreement with the same-type neighborhood sum, which includes the current edge |
+| 13 | Whether this observation is the Gaussian's source of origin |
+| 14 | Signed time offset from the source of origin, scaled by the source sequence's time span |
+| 15 | Static (0) or dynamic (1) Gaussian group |
 
-Implementation references in the experiment code are response_graph.py (feature construction and routing) and run_response_graph.py (response derivatives, normalization, query rendering, and panel export). The visual examples come from the response_graph_rc2_20260918 evaluation.
+### 3. Route typed messages and update the Gaussian center
+
+A shared MLP $\phi$ (15 → 24 → 3, SiLU) assigns three scalar gates per edge. Each gate scales both signed components of its corresponding response. The resulting messages are summed over the source neighbors and divided by the total source count $V$.
+
+```math
+\mathbf a_{is}=2\sigma\bigl(\phi(\mathbf x_{is})\bigr),\qquad
+\mathbf h_{ik}=\frac{1}{V}\sum_{s\in\mathcal N(i)}a_{isk}\tilde{\mathbf r}_{isk}.
+```
+
+Learned type steps $\lambda_k=\sigma(\ell_k)$ combine the three aggregates. Componentwise tanh bounds the two local update components, and the fixed local basis $B_i\in\mathbb R^{3\times2}$ maps the correction to a 3D Gaussian center displacement.
+
+```math
+\boldsymbol\delta_i=-\tanh\!\left(\sum_{k=0}^{2}\lambda_k\mathbf h_{ik}\right),
+\qquad
+\boldsymbol\mu_i'=\boldsymbol\mu_i+B_i\boldsymbol\delta_i.
+```
