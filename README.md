@@ -1,38 +1,44 @@
-# TRACE：从渲染残差到三维中心修正
+# TRACE: Observation Evidence Graphs for Feedforward 4D Gaussian Reconstruction
 
-## 梯度如何修正四维场景
+## Visual comparisons
 
-冻结的 StreetForward 从源帧预测相机、运动与初始高斯。对每个源视角，用同一相机和时刻渲染初始场景，与真实源帧相减。分别计算 RGB 平方误差和水平、垂直差分误差，两个差分项的权重均为 0.05。通过可微渲染器对每项误差关于高斯中心的二维局部位移求导，得到三支有符号响应。图像差分描述哪里出现轮廓误差；局部位移导数描述移动基元如何改变该误差。
+Each row of three panels shows the same held-out frame: reference photograph, frozen baseline, and TRACE. The top row gives the full view; the bottom row enlarges the outlined region equally for all three images.
 
-G3R 以渲染梯度迭代更新场景表示，QuickSplat 累积多视角梯度后学习更新体素特征。TRACE 保留每个响应的观测来源和类型，在冻结主干预测后执行一次中心修正。[G3R](https://arxiv.org/abs/2409.19405) · [QuickSplat](https://openaccess.thecvf.com/content/ICCV2025/papers/Liu_QuickSplat_Fast_3D_Surface_Reconstruction_via_Learned_Gaussian_Initialization_ICCV_2025_paper.pdf)
+### Scene 100, query frame 1: vehicle detail
 
-## 每条边的 15 个输入
+![Reference, baseline and TRACE with an enlarged vehicle crop](scene100-q1-zoom.png)
 
-对同一高斯跨全部源观测、全部三类响应计算联合 RMS，加入稳定项后作除数，逐分量裁剪至 [-8, 8]。实验脚本使用场景内同一静／动态组非零 RMS 中位数的 1% 作为稳定项，并设置数值下限。下表中的响应均为处理后的向量。
+Compare the front of the light-colored vehicle against the reference. Crop PSNR increases from **24.95 to 27.75 dB**. The full-frame evaluation gives **28.19 to 29.09 dB**. [Original six-panel comparison](figures/scene100-q1.png)
 
-| 维度 | 实现 | 用途 |
+### Scene 101, query frame 9: vegetation against the sky
+
+![Reference, baseline and TRACE with an enlarged tree crop](scene101-q9-zoom.png)
+
+This crop illustrates a smaller improvement at a background boundary: **21.82 to 22.40 dB**. [Original six-panel comparison](figures/scene101-q9.png)
+
+**Crop selection.** For each of the two original frames, we searched 80 × 64 pixel windows on an eight-pixel grid and chose the largest absolute decrease in mean RGB squared error relative to the reference. Top-left coordinates are (272, 160) and (424, 8), respectively, in the 504 × 336 images. Crop PSNR is computed from the exported 8-bit PNGs before enlargement. These selected figures illustrate local improvements; the paper reports aggregate performance. Original panel labels are gt (reference), baseline (frozen scene), real (correctly paired TRACE), global (global type steps), pooled (pooled edges), and shuffled (shuffled pairing).
+
+## From source residuals to center corrections
+
+A frozen StreetForward backbone predicts the initial Gaussians, cameras, and motion. TRACE renders each source frame from its own camera and compares the rendering with the observed image. It computes a squared RGB residual and horizontal and vertical finite-difference errors, each directional term weighted by 0.05. Differentiating these three losses with respect to a Gaussian's two local displacement coordinates gives three signed 2D responses per observation.
+
+[G3R](https://arxiv.org/abs/2409.19405) uses rendering gradients to iteratively update a scene representation. [QuickSplat](https://openaccess.thecvf.com/content/ICCV2025/papers/Liu_QuickSplat_Fast_3D_Surface_Reconstruction_via_Learned_Gaussian_Initialization_ICCV_2025_paper.pdf) accumulates multi-view gradients and learns updates to voxel features. TRACE retains observation identity and response type before aggregation and applies one center correction to the decoded scene.
+
+## The 15-dimensional edge descriptor
+
+For each Gaussian, responses are divided by their joint RMS across source observations and response types, with a stabilizer added to the denominator. The experiment uses 1% of the median positive RMS in each scene and static/dynamic group, with numerical safeguards. Components are clipped to [-8, 8].
+
+| Dimensions | Encoding | Information supplied to the router |
 |---|---|---|
-| 1–6 | 依次展开 RGB、水平差分、垂直差分响应，每项两个局部分量 | 保留方向及符号 |
-| 7–9 | 每类取 log(1 + 二维向量长度) | 表征强度并压缩幅值范围 |
-| 10–12 | 当前响应与该高斯同类型跨观测响应和的余弦相似度，分母加 1e-8，求和包含自身 | 判断方向一致性 |
-| 13 | 观测索引等于高斯来源帧索引时为 1，否则为 0 | 区分来源帧与其他观测 |
-| 14 | 当前观测与来源帧的时间差除以首末源帧时间跨度，分母下限 1e-6 | 保留时间顺序与相对距离 |
-| 15 | 静态组为 0，动态组为 1 | 区分运动状态 |
+| 1–6 | Two normalized components each for RGB, horizontal, and vertical responses | Signed local direction |
+| 7–9 | log(1 + Euclidean norm) for each response | Response strength |
+| 10–12 | Cosine similarity to the sum of same-type responses across observations, including the current one; denominator offset 1e-8 | Cross-source agreement |
+| 13 | 1 if the observation is the Gaussian's source of origin, otherwise 0 | Source identity relative to the Gaussian |
+| 14 | Time offset from the source of origin divided by the first-to-last source time span, floored at 1e-6 | Relative timing |
+| 15 | 0 for the static group, 1 for the dynamic group | Motion state |
 
-## 路由与三维更新
+## Routing and backbone requirements
 
-共享两层 MLP 读取每条边的 15 维向量，经 2 × sigmoid 输出三个权重。每个权重乘对应的二维响应。对同一高斯按类型跨源求和并除以源观测总数，乘三个可学习类型步长后相加，取负并按坐标施加 tanh，得到二维局部修正 δ。令 B 为冻结的 3×2 局部基，更新为 μ′ = μ + Bδ。局部基的两列分别给出两个三维方向，δ 的两个分量决定沿各方向移动多少。时间维来自主干的运动预测。迁移到其他主干需要可微中心位移和相应的局部基，以及构造边所用的观测与状态属性。论文验证范围为 StreetForward 和 Waymo。
+A shared two-layer MLP maps the descriptor to three weights through twice the sigmoid function. For each type, TRACE weights the signed responses and sums them across observations, dividing by the total source count. It combines the three vectors using learned type steps and applies negative componentwise tanh to obtain a bounded local correction. A fixed 3 × 2 basis maps that correction to a 3D center displacement. The backbone supplies motion over time. Adapting TRACE requires differentiable rendering with respect to local center displacement, a compatible local basis, and source and state attributes. The reported study evaluates StreetForward on Waymo.
 
-## 留出查询帧的定性对比
-
-下面是同一实验实现保存的两组原始面板。每组内所有方法渲染同一查询帧，可对照车辆轮廓和背景。gt 为真实帧，baseline 为冻结的基础场景，real 为按正确来源配对的路由结果；global、pooled、shuffled 是全局步长、先池化和打乱配对对照。图像展示单帧结果，论文表格报告汇总指标。
-
-### 场景 100 · 查询帧 1
-
-![场景 100 同帧真实图、基线及路由变体](figures/scene100-q1.png)
-
-### 场景 101 · 查询帧 9
-
-![场景 101 同帧真实图、基线及路由变体](figures/scene101-q9.png)
-
-实现依据：实验工程中的 clover/models/trace4d/observation_graph/response_graph.py（特征与路由）和 scripts/trace4d/graph_decoding/run_response_graph.py（求导、归一化、查询帧渲染及面板导出）。两图来自 response_graph_rc2_20260918 的评估输出。
+Implementation references in the experiment code are response_graph.py (feature construction and routing) and run_response_graph.py (response derivatives, normalization, query rendering, and panel export). The visual examples come from the response_graph_rc2_20260918 evaluation.
