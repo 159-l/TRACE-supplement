@@ -25,12 +25,10 @@ The panels are the original exports from the Waymo validation run `full_data_epo
 
 ### How the evidence graph guides the correction
 
-Each edge links one source observation to a Gaussian and carries three rendering responses: color, horizontal image differences, and vertical image differences. For each response type, TRACE compares the current observation's response with the responses from the other observations connected to the same Gaussian.
+Each edge links a source observation to a Gaussian and carries three rendering responses: color, horizontal image differences, and vertical image differences. The graph also identifies the other observations connected to that same Gaussian, providing context for judging each response.
 
-The shared router uses this directional agreement together with the response itself, source identity, time offset, and motion state. It predicts one weight for each response type on each observation-to-Gaussian edge. This allows the router to judge each observation in the context of the other evidence available for that Gaussian.
-
-TRACE then combines the weighted responses from the source observations, balances the three response types, and limits the size of the local correction. A local coordinate basis maps this two-dimensional correction to a three-dimensional displacement of the Gaussian center.
+In the formula, the first line measures whether an edge response agrees in direction with the other observations of the same Gaussian. The second line shows how the shared router uses that agreement, together with the other edge features, to assign a separate weight to each response type on each edge. This is the graph's role in TRACE: preserving source-to-Gaussian evidence links and making edge weighting depend on the receiving Gaussian's neighborhood.
 
 ![Graph-routed Gaussian update equation](evidence-graph-update.svg)
 
-The formula shows the graph-specific operation. Each source edge receives a learned weight based on its own evidence and its agreement with other observations connected to the same Gaussian. These routed responses then produce one bounded 3D center correction.
+After routing, TRACE combines the weighted responses, limits the local correction, and maps it through the local basis to a three-dimensional Gaussian center displacement.

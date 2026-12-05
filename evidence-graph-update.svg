@@ -1,7 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1320" height="230" viewBox="0 0 1320 230">
-<rect width="1320" height="230" rx="18" fill="#f7f9fc"/>
-<text x="48" y="55" fill="#26364a" font-family="Georgia,serif" font-size="22" font-weight="bold">GRAPH-ROUTED GAUSSIAN UPDATE</text>
-<text x="48" y="123" fill="#14263d" font-family="Georgia,serif" font-size="34">μᵢ′ = μᵢ − Bᵢ tanh [ (1 / V)  Σₛ∈N(i)  Σₖ λₖ aᵢₛₖ r̃ᵢₛₖ ]</text>
-<line x1="48" y1="151" x2="1272" y2="151" stroke="#d4deea" stroke-width="2"/>
-<text x="48" y="191" fill="#355879" font-family="Arial,sans-serif" font-size="20">aᵢₛₖ: learned edge weight from the 15-D descriptor, including agreement with other observations of Gaussian i</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="315" viewBox="0 0 1400 315">
+<rect width="1400" height="315" rx="20" fill="#f7f9fc"/>
+<text x="48" y="48" fill="#29425e" font-family="Arial,sans-serif" font-size="21" font-weight="700" letter-spacing="1.2">OBSERVATION-GRAPH-CONDITIONED ROUTING</text>
+<text x="48" y="108" fill="#172b43" font-family="Georgia,serif" font-size="27">cᵢₛₖ = cos ( r̃ᵢₛₖ ,  Σₛ′∈N(i) r̃ᵢₛ′ₖ )</text>
+<text x="48" y="148" fill="#536b84" font-family="Arial,sans-serif" font-size="18">Cross-observation agreement for response type k at the same Gaussian i</text>
+<line x1="48" y1="177" x2="1352" y2="177" stroke="#d3deea" stroke-width="2"/>
+<text x="48" y="224" fill="#172b43" font-family="Georgia,serif" font-size="27">aᵢₛₖ = 2 sigmoid ( φₖ ( xᵢₛ ) )</text>
+<text x="48" y="262" fill="#536b84" font-family="Arial,sans-serif" font-size="18">The shared router uses the 15-D edge descriptor, including cᵢₛₖ, to weight each observation–Gaussian edge</text>
+<rect x="48" y="281" width="1304" height="2" fill="#d3deea"/>
+<text x="48" y="306" fill="#29425e" font-family="Arial,sans-serif" font-size="16">The graph supplies the neighborhood context that makes each edge weight observation- and Gaussian-specific.</text>
 </svg>
