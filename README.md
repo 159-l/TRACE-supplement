@@ -12,57 +12,95 @@ The panels are the original exports from the Waymo validation run `full_data_epo
 
 ## The 15-dimensional observation–Gaussian edge descriptor
 
-### 1. Build edges from rendering responses
+TRACE represents source observations and Gaussians as the two node sets of a directed bipartite graph. A source-view rendering loss supplies three local displacement responses on each active edge. The descriptor gives the router both the evidence on that edge and its relationship to the other observations of the same Gaussian.
 
-For source observation $s$ and Gaussian $i$, differentiate each typed source-view rendering loss with respect to the Gaussian's two local displacement coordinates. The types $k$ follow the order RGB, horizontal finite difference, vertical finite difference.
+### Renderer-derived edge evidence
 
-```math
-\mathbf r_{isk}=\left.\nabla_{\boldsymbol\delta_i}\mathcal L_{sk}\right|_{\boldsymbol\delta_i=\mathbf 0}\in\mathbb R^2,\qquad
-\rho_i=\sqrt{\frac{1}{3V}\sum_{s,k}\|\mathbf r_{isk}\|_2^2}.
-```
-
-```math
-\tilde{\mathbf r}_{isk}=\mathrm{clip}\!\left(\frac{\mathbf r_{isk}}{\rho_i+\epsilon},-8,8\right).
-```
-
-Here $V$ is the total source count. The stabilizer $\epsilon$ is 1% of the median positive RMS within the scene's static or dynamic group, with numerical safeguards. A source–Gaussian pair contributes an edge when at least one response is nonzero.
-
-### 2. Encode each edge with its neighborhood context
-
-Let $\mathbf u_{ik}=\sum_{s=1}^{V}\tilde{\mathbf r}_{isk}$ be the sum of same-type responses at Gaussian $i$. Define $m_{isk}=\|\tilde{\mathbf r}_{isk}\|_2$ and let $o_i$ denote the Gaussian's source of origin. The 15-dimensional input is the concatenation of four feature blocks.
+Let $\mathcal S=\{0,\ldots,V-1\}$ index the source observations, $\mathcal G$ the Gaussians, and $\mathcal K=(\mathrm{RGB},\mathrm{Grad\!-\!x},\mathrm{Grad\!-\!y})$ the ordered response types. Write $e_s$ for the source render minus the observed image. In the implementation, $D_x$ and $D_y$ take centered two-pixel differences, and $\operatorname{MSE}_0$ denotes the mean squared value of its argument.
 
 ```math
 \begin{aligned}
-\mathbf x_{is}&=\operatorname{concat}(\mathbf d_{is},\mathbf m_{is},\mathbf c_{is},\mathbf p_{is}),\\
-\mathbf d_{is}&=\operatorname{concat}_{k=0}^{2}(\tilde{\mathbf r}_{isk}),\\
-\mathbf m_{is}&=\bigl(\log(1+m_{isk})\bigr)_{k=0}^{2},\\
-\mathbf c_{is}&=\left(\frac{\tilde{\mathbf r}_{isk}^{\top}\mathbf u_{ik}}{m_{isk}\|\mathbf u_{ik}\|_2+10^{-8}}\right)_{k=0}^{2},\\
-\mathbf p_{is}&=\left(\mathbf 1_{s=o_i},\,\frac{t_s-t_{o_i}}{\max(t_{V-1}-t_0,10^{-6})},\,b_i\right).
+(\mathcal L_{s,k})_{k\in\mathcal K}
+&=\bigl(\operatorname{MSE}_0(e_s),\,
+0.05\,\operatorname{MSE}_0(D_x e_s),\,
+0.05\,\operatorname{MSE}_0(D_y e_s)\bigr),\\
+\mathbf r_{is,k}
+&=\left.\nabla_{\boldsymbol\eta_i}\mathcal L_{s,k}\right|_{\boldsymbol\eta_i=\mathbf 0}
+\in\mathbb R^2,\qquad
+\mathcal E=\bigl\{s\to i:\ \textstyle\sum_{k\in\mathcal K}\|\mathbf r_{is,k}\|_2>0\bigr\}.
 \end{aligned}
 ```
 
-| Positions | Meaning |
-| --- | --- |
-| 1–6 | Two signed displacement-response components per type, in RGB, Grad-x, Grad-y order |
-| 7–9 | Log-compressed response magnitudes in the same order |
-| 10–12 | Cosine agreement with the same-type neighborhood sum, which includes the current edge |
-| 13 | Whether this observation is the Gaussian's source of origin |
-| 14 | Signed time offset from the source of origin, scaled by the source sequence's time span |
-| 15 | Static (0) or dynamic (1) Gaussian group |
-
-### 3. Route typed messages and update the Gaussian center
-
-A shared MLP $\phi$ (15 → 24 → 3, SiLU) assigns three scalar gates per edge. Each gate scales both signed components of its corresponding response. The resulting messages are summed over the source neighbors and divided by the total source count $V$.
+The type index $k$ identifies the image error being differentiated. Both components of $\mathbf r_{is,k}$ are derivatives with respect to the two coordinates of the local displacement $\boldsymbol\eta_i$. All three types therefore supply vectors in the same local coordinate system. TRACE uses one RMS scale per Gaussian, shared across sources and types, so the descriptor retains relative response strengths within that Gaussian's evidence.
 
 ```math
-\mathbf a_{is}=2\sigma\bigl(\phi(\mathbf x_{is})\bigr),\qquad
-\mathbf h_{ik}=\frac{1}{V}\sum_{s\in\mathcal N(i)}a_{isk}\tilde{\mathbf r}_{isk}.
-```
-
-Learned type steps $\lambda_k=\sigma(\ell_k)$ combine the three aggregates. Componentwise tanh bounds the two local update components, and the fixed local basis $B_i\in\mathbb R^{3\times2}$ maps the correction to a 3D Gaussian center displacement.
-
-```math
-\boldsymbol\delta_i=-\tanh\!\left(\sum_{k=0}^{2}\lambda_k\mathbf h_{ik}\right),
+\begin{aligned}
+\rho_i
+&=\left(\frac{1}{3V}\sum_{s\in\mathcal S}\sum_{k\in\mathcal K}\|\mathbf r_{is,k}\|_2^2\right)^{1/2},\\
+\mathbf z_{is,k}
+&=\operatorname{clip}_{[-8,8]}
+\left(\frac{\mathbf r_{is,k}}{\rho_i+\epsilon}\right),
 \qquad
-\boldsymbol\mu_i'=\boldsymbol\mu_i+B_i\boldsymbol\delta_i.
+Z_{is}=\bigl[\mathbf z_{is,k}\bigr]_{k\in\mathcal K}\in\mathbb R^{2\times3}.
+\end{aligned}
 ```
+
+Clipping acts componentwise. The implementation sets $\epsilon$ to 1% of the median positive RMS within the scene and static/dynamic group, with a numerical floor and a fallback for empty groups.
+
+### Edge encoding with cross-observation agreement
+
+For Gaussian $i$, let $\mathcal N(i)=\{s\in\mathcal S:s\to i\in\mathcal E\}$. The neighborhood resultant $\mathbf u_{i,k}$ summarizes the orientations of same-type responses. The normalized dot product measures how the current response aligns with that resultant, which includes the current edge.
+
+```math
+\begin{aligned}
+\mathbf u_{i,k}&=\sum_{s'\in\mathcal N(i)}\mathbf z_{is',k},\qquad
+m_{is,k}=\|\mathbf z_{is,k}\|_2,\\
+c_{is,k}&=\frac{\mathbf z_{is,k}^{\top}\mathbf u_{i,k}}
+{m_{is,k}\|\mathbf u_{i,k}\|_2+10^{-8}},\qquad
+\tau_{is}=\frac{t_s-t_{o_i}}{\max(t_{V-1}-t_0,10^{-6})}.
+\end{aligned}
+```
+
+Here $o_i$ is the source of origin, $t_s$ the source timestamp, and $b_i\in\{0,1\}$ the static/dynamic group indicator. With $\oplus$ denoting concatenation and $\operatorname{vec}$ stacking the columns in type order, the descriptor is
+
+```math
+\boxed{
+\mathbf x_{is}=
+\underbrace{\operatorname{vec}(Z_{is})}_{6}
+\ \oplus\
+\underbrace{\bigl(\log(1+m_{is,k})\bigr)_{k\in\mathcal K}}_{3}
+\ \oplus\
+\underbrace{(c_{is,k})_{k\in\mathcal K}}_{3}
+\ \oplus\
+\underbrace{\bigl(\mathbf 1[s=o_i],\,\tau_{is},\,b_i\bigr)}_{3}
+}
+```
+
+| Positions | Signal supplied to the router |
+| --- | --- |
+| 1–6 | Signed local direction for RGB, Grad-x, and Grad-y |
+| 7–9 | Log-compressed magnitude of each response |
+| 10–12 | Signed agreement with the corresponding neighborhood resultant |
+| 13–15 | Source of origin flag, relative time, and static (0) or dynamic (1) group |
+
+### From learned edge weights to one center update
+
+A shared two-layer MLP $\phi_\theta$ (15 → 24 → 3, SiLU) maps each descriptor to three response weights $\mathbf a_{is}=2\sigma(\phi_\theta(\mathbf x_{is}))$. Writing these weights as a diagonal matrix makes the routing operation explicit. Right multiplication scales each column of $Z_{is}$ and preserves its two-component direction on that edge.
+
+```math
+M_{s\to i}=Z_{is}\operatorname{diag}(\mathbf a_{is})
+\in\mathbb R^{2\times3},
+\qquad
+H_i=\frac{1}{V}\sum_{s\in\mathcal N(i)}M_{s\to i}.
+```
+
+The same neighborhood enters the calculation twice. Its response sum conditions each edge through the agreement features, and its routed messages are then gathered at the receiving Gaussian. The denominator is the total number of source observations $V$. The three columns of $H_i$ remain separate until the learned type steps $\boldsymbol\lambda=\sigma(\boldsymbol\ell)$ combine them into a local vector.
+
+```math
+\boxed{
+\boldsymbol\mu_i^{+}=\boldsymbol\mu_i-B_i\tanh(H_i\boldsymbol\lambda),
+\qquad B_i\in\mathbb R^{3\times2}.
+}
+```
+
+The negative sign converts the aggregated response into a correction. Componentwise $\tanh$ bounds the two local components, and the fixed basis $B_i$ maps them to the three-dimensional center displacement.
