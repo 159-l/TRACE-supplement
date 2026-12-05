@@ -23,4 +23,20 @@ The panels are the original exports from the Waymo validation run `full_data_epo
 | 10–12 | How closely each response points in the same direction as the sum of responses of that type for the same Gaussian. This sum includes the current observation. |
 | 13–15 | Whether this is the Gaussian's original source, the time difference from that source divided by the source sequence's time span, and whether the Gaussian is static or dynamic. |
 
-**Use the descriptor to weight the evidence.** The shared router reads the 15 numbers and assigns one weight to each response type on that edge. TRACE combines the weighted responses from all source observations, limits the size of the resulting local correction, and maps it into a single 3D displacement of the Gaussian center.
+### From observation evidence to a 3D center update
+
+The evidence graph connects each source observation to the Gaussians for which it provides a rendering response. For each edge, a shared router reads the 15-dimensional descriptor and assigns one weight to each of the three response types. The descriptor includes agreement with other responses incident on the same Gaussian, so the router can weigh an observation in the context of its neighbors.
+
+$$
+\boldsymbol{\mu}_i^{+}
+=
+\boldsymbol{\mu}_i
+-
+B_i\,\tanh\!\left(
+  \sum_{k=0}^{2}\lambda_k
+  \frac{1}{V}\sum_{s\in\mathcal{N}(i)}
+    a_{isk}\,\tilde{\mathbf{r}}_{isk}
+\right).
+$$
+
+For each response type $k$ (RGB, Grad-x, or Grad-y), the weight $a_{isk}$ scales the normalized two-component response $\tilde{\mathbf{r}}_{isk}$ from observation $s$ to Gaussian $i$. TRACE sums these weighted responses over the observation neighbors $\mathcal{N}(i)$ and divides by the total source count $V$. The learned step $\lambda_k$ controls how much each response type contributes to the combined local correction. TRACE takes the negative of the componentwise $\tanh$ to obtain a bounded local correction, then uses the local basis $B_i$ to map it to a single 3D center displacement.
