@@ -8,20 +8,24 @@
 
 From left to right, the archived panels show the reference photograph (GT), frozen StreetForward (Native), and our static-opacity observation-response graph variant (Ours). Look at the center of the road. StreetForward renders dark bands and blotches across the asphalt. The graph variant suppresses these artifacts, making the thin cracks visible in the photograph easier to distinguish. Full-frame PSNR for this query increases from **25.54 to 27.68 dB**.
 
-The panels are the original exports from the Waymo validation run `full_data_epoch1_01 / step_1596`. This experimental variant updates static Gaussian opacity. The next section describes the paper's center-displacement model.
+The panels are the original exports from the Waymo validation run `full_data_epoch1_01 / step_1596`. This experimental variant updates static Gaussian opacity. All three panels use the same scene and query for direct comparison.
 
 ## The 15-dimensional observation–Gaussian edge descriptor
 
 **Start with three responses.** TRACE compares each source image with its rendering using color, horizontal image differences, and vertical image differences. For each Gaussian, it computes how each of these three errors responds to a small move along the Gaussian's two local axes. A source observation forms an edge with that Gaussian if it produces a nonzero response.
 
-**Put the responses on a common scale.** TRACE computes one RMS scale for each Gaussian from all its source observations and all three response types. It divides each response by that scale plus a small stabilizer, then clips each component to the range −8 to 8.
+**Put the responses on a common scale.** TRACE computes one RMS scale for each Gaussian from all its source observations and all three response types. The RMS is the square root of the mean squared 2D response length across sources and types. TRACE divides each response by this scale plus a stabilizer, then clips each component to [−8, 8]. The implementation uses 1% of the median positive RMS within the scene and static/dynamic group, with numerical safeguards.
 
 | Positions | What TRACE records |
 | --- | --- |
 | 1–6 | The two signed components of each normalized response, ordered RGB, Grad-x, then Grad-y. |
 | 7–9 | The strength of each response, encoded as the logarithm of one plus its length. |
 | 10–12 | How closely each response points in the same direction as the sum of responses of that type for the same Gaussian. This sum includes the current observation. |
-| 13–15 | Whether this is the Gaussian's original source, the time difference from that source divided by the source sequence's time span, and whether the Gaussian is static or dynamic. |
+| 13 | Source-of-origin flag. It is 1 when the observation matches the Gaussian's source ID and 0 otherwise. |
+| 14 | Signed time offset from the Gaussian's source-of-origin timestamp, divided by the first-to-last source time span with a minimum denominator of 10<sup>−6</sup>. |
+| 15 | 0 for the static group and 1 for the dynamic group. |
+
+The six signed components, three log lengths, three agreement scores, and three attributes are concatenated in the order above. The same 15 → 24 → 3 MLP with SiLU is applied to every edge.
 
 ### How the evidence graph guides the correction
 
@@ -42,3 +46,21 @@ a<sub>isk</sub> = 2 · sigmoid([MLP(**x**<sub>is</sub>)]<sub>k</sub>)
 **m**<sub>s→i,k</sub> = a<sub>isk</sub> · **r**<sub>isk</sub>
 
 This factorization lets TRACE learn how strongly each observation contributes while preserving the direction of its 2D response. The receiving Gaussian's neighborhood therefore informs individual edge weights before aggregation. TRACE then combines the incoming messages by type and maps the bounded local correction to a 3D center displacement.
+
+## Relation to gradient-guided reconstruction
+
+G3R feeds gradients from differentiable rendering into a learned reconstruction network at each iteration to refine a 3D scene representation. TRACE uses rendering gradients as evidence for a single center correction after feedforward decoding. It retains the source and residual type of each response until a shared router has assigned its weight. This lets evidence from different observations of the same Gaussian influence the correction separately. [G3R, ECCV 2024, Sections 3.3–3.4](https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/00992.pdf)
+
+## From local displacement to a 3D Gaussian center
+
+The RGB and image difference residuals are computed in the source images. The renderer is differentiated with respect to two local displacement coordinates per Gaussian. Each derivative therefore gives a two-component response in the same local basis for that Gaussian, including when responses come from different sources.
+
+In the implementation, the Gaussian's source-of-origin camera defines a fixed 3 × 2 basis B<sub>i</sub>. Its columns are the 3D offsets corresponding to horizontal and vertical unit pixel shifts at the Gaussian's current depth. They are obtained by scaling the first two columns of the inverse intrinsics by that depth and rotating them from camera coordinates into scene coordinates.
+
+After routing, TRACE sums the messages for each type and divides by the total number of sources. Learned type steps combine the three 2D vectors. Applying negative tanh componentwise gives a bounded local displacement **δ**<sub>i</sub>. The 3D center update is
+
+**μ**<sub>i,new</sub> = **μ**<sub>i</sub> + B<sub>i</sub> **δ**<sub>i</sub>.
+
+## Requirements for another backbone
+
+The center correction was evaluated with StreetForward on Waymo. To apply the module to another Gaussian backbone, the renderer must support differentiation with respect to its Gaussian centers. The adapter also needs calibrated source cameras and a source-of-origin assignment for each Gaussian to define the local basis, plus source timestamps and a static/dynamic label to construct the same edge descriptor. These are interface requirements. Cross-backbone performance remains to be evaluated.
