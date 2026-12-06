@@ -25,16 +25,22 @@ The panels are the original exports from the Waymo validation run `full_data_epo
 
 ### How the evidence graph guides the correction
 
-Treat observation *s* → Gaussian *i* as a directed edge. For each response type *k* (RGB, Grad-x, or Grad-y), the edge carries a normalized two-dimensional response **r**<sub>isk</sub>. Let N(*i*) denote the observations connected to Gaussian *i*.
+On the observation–Gaussian bipartite graph, each edge *s* → *i* carries three normalized 2D rendering responses, one for each type *k* in {RGB, Grad-x, Grad-y}. Let N(*i*) be the set of source observations connected to Gaussian *i*.
 
-**Neighborhood context.** Define **g**<sub>ik</sub> = Σ<sub>t ∈ N(i)</sub> **r**<sub>itk</sub>, the same-type response summed over the receiving Gaussian's neighborhood. The directional agreement on each edge is
+**Condition the edge on its receiving neighborhood.** For each type, TRACE builds a reference direction from the responses incident on Gaussian *i* and measures each edge's alignment with that reference.
 
-**c**<sub>isk</sub> = (**r**<sub>isk</sub> · **g**<sub>ik</sub>) / (‖**r**<sub>isk</sub>‖ · ‖**g**<sub>ik</sub>‖ + 10<sup>−8</sup>).
+**g**<sub>ik</sub> = Σ<sub>t ∈ N(i)</sub> **r**<sub>itk</sub>
 
-The sum includes the current observation. Even with its own response held fixed, an edge's agreement score can change when the evidence from other observations of the same Gaussian changes.
+c<sub>isk</sub> = (**r**<sub>isk</sub> · **g**<sub>ik</sub>) / (‖**r**<sub>isk</sub>‖ · ‖**g**<sub>ik</sub>‖ + 10<sup>−8</sup>)
 
-**Learned edge message.** The 15-dimensional descriptor **x**<sub>is</sub> includes the three agreement scores. A shared router predicts three weights, one per response type. The message for type *k* is
+Here **r**<sub>isk</sub> is the normalized response on edge *s* → *i*. The reference includes the current observation. Holding its response fixed, a change in the other observations of Gaussian *i* can change its agreement score.
 
-**m**<sub>isk</sub> = [2 · sigmoid(MLP<sub>k</sub>(**x**<sub>is</sub>))] · **r**<sub>isk</sub>.
+**Separate the learned weight from the routed evidence.** The edge descriptor **x**<sub>is</sub> combines the three agreement scores with the edge's own responses, magnitudes, and source and motion attributes. The shared MLP produces three weights. For type *k*, the message is
 
-Here MLP<sub>k</sub> denotes the *k*-th output of the shared router. Thus, the receiving Gaussian's neighborhood informs how each source response is weighted before the messages are combined. TRACE aggregates the weighted responses by type and maps the bounded local correction to a 3D center displacement.
+a<sub>isk</sub> = 2 · sigmoid([MLP(**x**<sub>is</sub>)]<sub>k</sub>)
+
+**m**<sub>s→i,k</sub> = a<sub>isk</sub> · **r**<sub>isk</sub>
+
+This factorization lets TRACE learn how strongly each observation contributes while preserving the direction of its 2D response. The receiving Gaussian's neighborhood therefore informs individual edge weights before aggregation. TRACE then combines the incoming messages by type and maps the bounded local correction to a 3D center displacement.
+
+The distinction between edge messages and receiver-side aggregation follows the notation of [Gilmer et al. (ICML 2017)](https://proceedings.mlr.press/v70/gilmer17a.html). For an example of using shared multi-view context to inform source-specific weights in rendering, see [Wang et al. (CVPR 2021)](https://openaccess.thecvf.com/content/CVPR2021/html/Wang_IBRNet_Learning_Multi-View_Image-Based_Rendering_CVPR_2021_paper.html).
