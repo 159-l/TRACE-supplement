@@ -49,7 +49,17 @@ This factorization lets TRACE learn how strongly each observation contributes wh
 
 ## Relation to gradient-guided reconstruction
 
-G3R feeds gradients from differentiable rendering into a learned reconstruction network at each iteration to refine a 3D scene representation. TRACE uses rendering gradients as evidence for a single center correction after feedforward decoding. It retains the source and residual type of each response until a shared router has assigned its weight. This lets evidence from different observations of the same Gaussian influence the correction separately. [G3R, ECCV 2024, Sections 3.3–3.4](https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/00992.pdf)
+Rendering gradients can serve either as a signal for optimizing a scene directly or as input to a network that predicts a correction. The distinction relevant to TRACE is how each method represents that signal, what it updates, and how often it updates it.
+
+| Prior work | How it uses rendering gradients |
+| --- | --- |
+| [3D Gaussian Splatting, SIGGRAPH 2023](https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/) | Fits Gaussian parameters to the input views through scene-specific differentiable rendering and interleaves that optimization with density control. |
+| [Street Gaussians, ECCV 2024](https://www.ecva.net/papers/eccv_2024/papers_ECCV/html/9243_ECCV_2024_paper.php) | Optimizes a dynamic street scene from its observations, including foreground object Gaussians and their tracked poses. |
+| [Point-NeRF, CVPR 2022, Section 4.3](https://openaccess.thecvf.com/content/CVPR2022/papers/Xu_Point-NeRF_Point-Based_Neural_Radiance_Fields_CVPR_2022_paper.pdf) | Initializes a neural point field by feedforward inference and then fine-tunes the scene representation using a differentiable rendering loss. |
+| [G3R, ECCV 2024, Sections 3.3–3.4](https://www.ecva.net/papers/eccv_2024/papers_ECCV/papers/00992.pdf) | Backpropagates source-view rendering errors to the current 3D neural Gaussian representation. A learned reconstruction network takes that gradient feedback and predicts a new update at each iteration. |
+| [QuickSplat, ICCV 2025](https://openaccess.thecvf.com/content/ICCV2025/papers/Liu_QuickSplat_Fast_3D_Surface_Reconstruction_via_Learned_Gaussian_Initialization_ICCV_2025_paper.pdf) | Accumulates rendering-loss gradients across views with respect to latent voxel features. A learned optimizer uses them for iterative voxel updates, and a learned densifier predicts where to add Gaussians. |
+
+**TRACE uses rendering gradients as source-specific evidence for a center correction.** After feedforward decoding, it keeps each source observation's RGB, horizontal, and vertical residual responses attached to the corresponding Gaussian. Within a Gaussian's neighborhood, each response is compared with the same-type response sum from its source observations. The shared router uses this agreement and the other edge features to weight each source and response type before aggregation. TRACE then applies one bounded center displacement while keeping the pretrained backbone frozen. The graph thus gives the correction module access to the source and type of each gradient response when deciding how strongly it should contribute.
 
 ## From local displacement to a 3D Gaussian center
 
