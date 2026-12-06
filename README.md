@@ -25,13 +25,16 @@ The panels are the original exports from the Waymo validation run `full_data_epo
 
 ### How the evidence graph guides the correction
 
-Each edge links a source observation to a Gaussian and carries three rendering responses: color, horizontal image differences, and vertical image differences. The graph also identifies the other observations connected to that same Gaussian, providing context for judging each response.
+Treat observation *s* → Gaussian *i* as a directed edge. For each response type *k* (RGB, Grad-x, or Grad-y), the edge carries a normalized two-dimensional response **r**<sub>isk</sub>. Let N(*i*) denote the observations connected to Gaussian *i*.
 
-The graph's neighborhood signal is written as plain-text formulae:
+**Neighborhood context.** Define **g**<sub>ik</sub> = Σ<sub>t ∈ N(i)</sub> **r**<sub>itk</sub>, the same-type response summed over the receiving Gaussian's neighborhood. The directional agreement on each edge is
 
-- **Cross-observation agreement:** \`cᵢₛₖ = cos(r̃ᵢₛₖ, Σₛ′∈N(i) r̃ᵢₛ′ₖ)\`. This measures whether observation *s* supports the same response direction as the other observations connected to Gaussian *i*.
-- **Edge-specific routing weight:** \`aᵢₛₖ = 2 sigmoid(MLPₖ(xᵢₛ))\`. The 15-dimensional descriptor *xᵢₛ* includes this agreement, the response itself, and source and motion attributes. The router therefore assigns weights using each edge's evidence in its Gaussian's observation neighborhood.
+**c**<sub>isk</sub> = (**r**<sub>isk</sub> · **g**<sub>ik</sub>) / (‖**r**<sub>isk</sub>‖ · ‖**g**<sub>ik</sub>‖ + 10<sup>−8</sup>).
 
-These relations express the graph's contribution: preserving each source-to-Gaussian link and using neighborhood agreement to guide response routing.
+The sum includes the current observation. Even with its own response held fixed, an edge's agreement score can change when the evidence from other observations of the same Gaussian changes.
 
-After routing, TRACE combines the weighted responses, limits the local correction, and maps it through the local basis to a three-dimensional Gaussian center displacement.
+**Learned edge message.** The 15-dimensional descriptor **x**<sub>is</sub> includes the three agreement scores. A shared router predicts three weights, one per response type. The message for type *k* is
+
+**m**<sub>isk</sub> = [2 · sigmoid(MLP<sub>k</sub>(**x**<sub>is</sub>))] · **r**<sub>isk</sub>.
+
+Here MLP<sub>k</sub> denotes the *k*-th output of the shared router. Thus, the receiving Gaussian's neighborhood informs how each source response is weighted before the messages are combined. TRACE aggregates the weighted responses by type and maps the bounded local correction to a 3D center displacement.
