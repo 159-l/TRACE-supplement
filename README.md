@@ -42,5 +42,3 @@ a<sub>isk</sub> = 2 · sigmoid([MLP(**x**<sub>is</sub>)]<sub>k</sub>)
 **m**<sub>s→i,k</sub> = a<sub>isk</sub> · **r**<sub>isk</sub>
 
 This factorization lets TRACE learn how strongly each observation contributes while preserving the direction of its 2D response. The receiving Gaussian's neighborhood therefore informs individual edge weights before aggregation. TRACE then combines the incoming messages by type and maps the bounded local correction to a 3D center displacement.
-
-The distinction between edge messages and receiver-side aggregation follows the notation of [Gilmer et al. (ICML 2017)](https://proceedings.mlr.press/v70/gilmer17a.html). For an example of using shared multi-view context to inform source-specific weights in rendering, see [Wang et al. (CVPR 2021)](https://openaccess.thecvf.com/content/CVPR2021/html/Wang_IBRNet_Learning_Multi-View_Image-Based_Rendering_CVPR_2021_paper.html).
