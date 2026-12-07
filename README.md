@@ -8,7 +8,7 @@
 
 ### Vehicle reconstruction
 
-![Matched vehicle close-ups from the reference photograph, StreetForward, and our static-opacity variant](vehicle-val0104-q10-roi.png)
+![Matched vehicle close-ups from the reference photograph, StreetForward, and our static-opacity variant](vehicle-road-roi.png)
 
 ### Road surface and cast shadows
 
