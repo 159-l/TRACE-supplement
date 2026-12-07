@@ -1,14 +1,26 @@
 # TRACE Supplement
 
-## Visual comparison
+## Visual comparisons
 
-### Road-surface artifacts on Waymo val_0090, query 10
+The three columns show the reference photograph, frozen StreetForward, and our static-opacity observation-response graph variant. Red boxes mark the same region in all three panels. The lower row enlarges those exact regions using identical nearest-neighbor scaling. All images come from the Waymo validation run `full_data_epoch1_01 / step_1596`. This variant updates static Gaussian opacity. The method sections below describe the paper's center-displacement model.
 
-![Three aligned renders showing road-surface artifacts in StreetForward and their suppression by the static-opacity graph variant](road-val0090-q10.png)
+### Pavement cracks and lane lines · Waymo val_0090, query 10
 
-From left to right, the archived panels show the reference photograph (GT), frozen StreetForward (Native), and our static-opacity observation-response graph variant (Ours). Look at the center of the road. StreetForward renders dark bands and blotches across the asphalt. The graph variant suppresses these artifacts, making the thin cracks visible in the photograph easier to distinguish. Full-frame PSNR for this query increases from **25.54 to 27.68 dB**.
+![Matched close-ups of pavement cracks and lane lines in Waymo val_0090](road-val0090-q10-roi.png)
 
-The panels are the original exports from the Waymo validation run `full_data_epoch1_01 / step_1596`. This experimental variant updates static Gaussian opacity. All three panels use the same scene and query for direct comparison.
+StreetForward adds broad dark streaks that obscure the pavement. The graph variant suppresses the streaks, making the fine cracks and double yellow line easier to distinguish. Full-frame PSNR rises from **25.54 to 27.68 dB**.
+
+### Crosswalk and turn arrows · Waymo val_0127, query 10
+
+![Matched close-ups of the crosswalk and lane arrows in Waymo val_0127](road-val0127-q10-roi.png)
+
+The dark, smeared bands over the intersection are reduced, making the crosswalk stripes and lane arrows easier to read. Full-frame PSNR rises from **26.30 to 28.35 dB**.
+
+### Road surface and cast shadows · Waymo val_0111, query 10
+
+![Matched close-ups of road texture and cast shadows in Waymo val_0111](road-val0111-q10-roi.png)
+
+The graph variant reduces the wide dark blotches on the road while retaining the diagonal shadows visible in the reference. Full-frame PSNR rises from **26.62 to 29.01 dB**.
 
 ## The 15-dimensional observation–Gaussian edge descriptor
 
